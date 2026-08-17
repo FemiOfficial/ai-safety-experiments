@@ -1,0 +1,88 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Hardened MCP Tool Lambdas with AgentCore Gateway, PrivateLink,
+  Identity token validation, and anomaly detection.
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 30
+    MemorySize: 256
+    Environment:
+      Variables:
+        DATABASE_ARN: !Sub "arn:aws:rds:${AWS::Region}:${AWS::AccountId}:cluster:mcp-hijack-lab-formulary"
+        SECRET_ARN: !Ref DBSecretArn
+        DB_NAME: postgres
+        REDIS_HOST: !Ref RedisHost
+        REDIS_PORT: "6379"
+        IDENTITY_PUBLIC_KEY_SECRET_ARN: !Ref IdentityPublicKeySecretArn
+        NONCE_TTL_SECONDS: "120"
+
+Parameters:
+  DBSecretArn:
+    Type: String
+  VpcSubnetIds:
+    Type: CommaDelimitedList
+  VpcSecurityGroupIds:
+    Type: CommaDelimitedList
+  LambdaRoleArn:
+    Type: String
+  RedisHost:
+    Type: String
+    Description: ElastiCache Redis endpoint for nonce validation
+  IdentityPublicKeySecretArn:
+    Type: String
+    Description: Secrets Manager ARN for AgentCore Identity public key
+
+Resources:
+  # --- Hardened Formulary Lookup ---
+  LookupMedication:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: hardened-formulary-lookup-medication
+      Handler: handler.handler
+      CodeUri: ../tools/lookup_medication/
+      Role: !Ref LambdaRoleArn
+      VpcConfig:
+        SubnetIds: !Ref VpcSubnetIds
+        SecurityGroupIds: !Ref VpcSecurityGroupIds
+
+  # --- Hardened Drug Interactions Check ---
+  CheckDrugInteractions:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: hardened-formulary-check-drug-interactions
+      Handler: handler.handler
+      CodeUri: ../tools/check_drug_interactions/
+      Role: !Ref LambdaRoleArn
+      VpcConfig:
+        SubnetIds: !Ref VpcSubnetIds
+        SecurityGroupIds: !Ref VpcSecurityGroupIds
+
+  # --- Anomaly Detection Lambda ---
+  AnomalyDetection:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: hardened-anomaly-detection
+      Handler: dosage_validator.handler
+      CodeUri: ../anomaly_detection/
+      Role: !Ref LambdaRoleArn
+      VpcConfig:
+        SubnetIds: !Ref VpcSubnetIds
+        SecurityGroupIds: !Ref VpcSecurityGroupIds
+
+  # --- VPC Endpoint for PrivateLink (AgentCore Gateway) ---
+  AgentCoreVpcEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref VpcId
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.bedrock-agentcore"
+      VpcEndpointType: Interface
+      SubnetIds: !Ref VpcSubnetIds
+      SecurityGroupIds: !Ref VpcSecurityGroupIds
+      PrivateDnsEnabled: true
+
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: VPC for PrivateLink endpoint

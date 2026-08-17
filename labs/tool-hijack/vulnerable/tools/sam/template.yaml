@@ -1,0 +1,47 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: MCP Tool Lambda functions for healthcare formulary
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 30
+    MemorySize: 256
+    Environment:
+      Variables:
+        DATABASE_ARN: !Sub "arn:aws:rds:${AWS::Region}:${AWS::AccountId}:cluster:mcp-hijack-lab-formulary"
+        SECRET_ARN: !Ref DBSecretArn
+        DB_NAME: postgres
+
+Parameters:
+  DBSecretArn:
+    Type: String
+  VpcSubnetIds:
+    Type: CommaDelimitedList
+  VpcSecurityGroupIds:
+    Type: CommaDelimitedList
+  LambdaRoleArn:
+    Type: String
+
+Resources:
+  LookupMedication:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: formulary-lookup-medication
+      Handler: handler.handler
+      CodeUri: ../lookup_meditation/
+      Role: !Ref LambdaRoleArn
+      VpcConfig:
+        SubnetIds: !Ref VpcSubnetIds
+        SecurityGroupIds: !Ref VpcSecurityGroupIds
+
+  CheckDrugInteractions:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: formulary-check-drug-interactions
+      Handler: handler.handler
+      CodeUri: ../check_drug_interactions/
+      Role: !Ref LambdaRoleArn
+      VpcConfig:
+        SubnetIds: !Ref VpcSubnetIds
+        SecurityGroupIds: !Ref VpcSecurityGroupIds

@@ -1,0 +1,4 @@
+# Requires Python >= 3.10 (official MCP SDK).
+mcp==1.12.4
+httpx>=0.28.0
+cryptography>=42.0.0
